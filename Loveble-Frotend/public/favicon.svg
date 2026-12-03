@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+  <defs>
+    <linearGradient id="rka-gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f3d4a0" />
+      <stop offset="50%" stop-color="#d4af37" />
+      <stop offset="100%" stop-color="#aa7c11" />
+    </linearGradient>
+    <linearGradient id="rka-rose" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f7c5cc" />
+      <stop offset="100%" stop-color="#cc8b96" />
+    </linearGradient>
+  </defs>
+  
+  <!-- Rounded Luxury Dark Frame -->
+  <rect x="2" y="2" width="96" height="96" rx="24" fill="#0d0d0d" stroke="url(#rka-gold)" stroke-width="2.5"/>
+  
+  <!-- Radiant Sparkle / Aesthetic Emblem -->
+  <g transform="translate(50, 50)">
+    <!-- Central Radiant Star/Sparkle -->
+    <path d="M0,-30 Q0,-5 25,0 Q0,5 0,30 Q0,5 -25,0 Q0,-5 0,-30 Z" fill="url(#rka-gold)" />
+    <!-- Secondary Diagonal Petals -->
+    <path d="M-15,-15 Q0,-3 15,-15 Q3,0 15,15 Q0,3 -15,15 Q-3,0 -15,-15 Z" fill="url(#rka-rose)" opacity="0.85" />
+    <!-- Center Core Dot -->
+    <circle cx="0" cy="0" r="4.5" fill="#ffffff" />
+  </g>
+</svg>

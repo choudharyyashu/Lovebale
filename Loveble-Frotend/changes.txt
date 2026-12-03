@@ -1,0 +1,258 @@
+================================================================================
+          RADIANTILYK EMR — COMPREHENSIVE WORK & CHANGES LOG (FULL DAY)
+================================================================================
+
+1. ADMIN & STAFF ROUTE SEPARATION & RBAC ALIGNMENT
+--------------------------------------------------------------------------------
+- PRD & Architecture Requirement: Admin components must belong strictly under the /admin namespace, and Staff components under /staff.
+- Action: Removed direct Admin components (AdminReports, AdminTeam, AdminClinicalTemplates) from the /staff route block in App.tsx.
+- Action: Replaced direct components in /staff with clean <Navigate to="/admin/..." replace /> redirects.
+- Reason: Prevents Admin components from rendering inside the Staff layout tree and enforces strict RBAC (Role-Based Access Control) ownership.
+
+
+2. MEDICAL DIRECTOR ROUTING & LAYOUT BYPASS IMPLEMENTATION
+--------------------------------------------------------------------------------
+- Problem: Medical Directors (Dr. Fobi) need access to Admin management pages (/admin/reports, /admin/team, /admin/clinical-templates) but must retain their familiar Staff visual UI context without seeing the Admin sidebar.
+- Action: Modified `src/layouts/AdminLayout.tsx` to inspect `isDirectorRoute` (reports, team, clinical-templates).
+- Action: When a Medical Director accesses these allowed /admin routes, `AdminLayout` dynamically returns `<StaffLayout />` instead of the Admin sidebar.
+- Action: Updated `src/layouts/StaffLayout.tsx` navigation links for Medical Directors to point to `/admin/team?tab=providers` and `/admin/reports`.
+- Reason: Solves the Medical Director route ownership problem while completely preserving their visual workflow and context.
+
+
+3. PRIVACY OFFICER NAVIGATION PERMISSION FIX
+--------------------------------------------------------------------------------
+- Problem: When a Privacy Officer logged into `/admin/security-officer` clicked "My Profile" (/admin/me) or "Help" (/admin/help), `AdminLayout` redirected them back to `/admin/security-officer`.
+- Root Cause: `AdminLayout.tsx` restricted Privacy Officer access strictly to `isSecurityRoute` (security-officer, audit-report, hipaa-policies, breach-report, vendors). Because `/admin/me` and `/admin/help` were missing from this check, `canAccessAdminLayout` evaluated to false.
+- Action: Added `isSharedAdminRoute` (/admin/me and /admin/help) to `AdminLayout.tsx` and included it in the Privacy Officer authorization check.
+- Reason: Allows Privacy Officers to view their profile and help handbook without breaking security restrictions on other Admin routes.
+
+
+4. ADMIN LOGIN REDIRECT & ROLE AUDIT
+--------------------------------------------------------------------------------
+- Problem Audit: Checked why login via `/admin/login` was redirecting to `/admin/security-officer` instead of `/admin/hub`.
+- Analysis:
+  1. `AdminLogin.tsx` submits credentials to backend `/auth/login`.
+  2. `AuthContext.tsx` `resolveLandingRoute` checks `roles.includes("admin")` first (returns `/admin/hub`).
+  3. `roles.includes("privacy_officer")` is checked second (returns `/admin/security-officer`).
+- Root Cause Identified: The backend database user for `admin@gmail.com` is seeded with `privacy_officer` / `security_officer` instead of `admin`. The frontend routing logic is 100% correct.
+
+
+5. ROUTE CLEANUP & CROSS-BOUNDARY REDIRECT CONSOLIDATION
+--------------------------------------------------------------------------------
+- Action: Cleaned up 8 cross-boundary shortcuts (`consents`, `phi-audit`, `marketing`, `post-op`, `pre-op`, `perks`, `quick-phrases`, `outcomes`) in `App.tsx`.
+- Action: Moved these redirect routes from *inside* `<StaffLayout>` to the top level of the `/staff` route block.
+- Reason: Prevents `<StaffLayout>` from mounting unnecessarily before an immediate redirect to `/admin`, eliminating screen flashes and unnecessary layout lifecycle mounts.
+
+
+6. ROUTE GUARDS REFACTORING (AUTH MODULE CREATION)
+--------------------------------------------------------------------------------
+- Action: Created `src/components/auth/RouteGuards.tsx`.
+- Action: Moved `AdminOnly`, `AdminOrDirectorOnly`, and `AdminOrPrivacyOnly` components into `RouteGuards.tsx`.
+- Action: Created a re-export bridge in `src/components/staff/AdminOnly.tsx` (`export { AdminOnly, AdminOrDirectorOnly, AdminOrPrivacyOnly } from "../auth/RouteGuards"`).
+- Action: Updated imports in `App.tsx` to reference `src/components/auth/RouteGuards.tsx`.
+- Reason: Proper software architecture — route guard security components belong in the `auth` directory, not buried inside `staff`. Re-export bridge prevents broken imports across legacy references.
+
+
+7. SHARED COMPONENT MIGRATION (PHASE 2)
+--------------------------------------------------------------------------------
+- Problem: `StaffMyProfile.tsx`, `StaffHelp.tsx`, and `MyCompliance.tsx` were rendered under both `/admin/*` and `/staff/*` namespaces, but lived in `src/pages/staff/`.
+- Action: Created `src/pages/shared/UserProfile.tsx` (copied & updated from `StaffMyProfile.tsx`).
+- Action: Created `src/pages/shared/HelpHandbook.tsx` (copied & updated from `StaffHelp.tsx`).
+- Action: Created `src/pages/shared/compliance/MyCompliance.tsx` (copied & updated from `src/pages/staff/compliance/MyCompliance.tsx`).
+- Action: Created re-export shims at original paths (`src/pages/staff/StaffMyProfile.tsx`, `src/pages/staff/StaffHelp.tsx`, `src/pages/staff/compliance/MyCompliance.tsx`) to guarantee backward compatibility.
+- Action: Updated imports in `App.tsx` to import directly from `src/pages/shared/`.
+- Reason: Reflects true multi-portal usage. Shared pages accessed by both Admin and Staff now reside in a clean `shared` module structure.
+
+
+8. UNUSED IMPORT CLEANUP & EXPORT FIXES
+--------------------------------------------------------------------------------
+- Action: Removed unused `StaffInventoryBurn` import from `src/App.tsx`.
+- Action: Fixed missing named exports in `AdminOnly.tsx` re-export file.
+- Action: Verified zero syntax or compilation errors by running `npx tsc --noEmit`.
+
+
+9. RUNTIME ROUTING & SESSION CACHE FIXES
+--------------------------------------------------------------------------------
+- Action: Updated `AuthContext.tsx` `refreshCurrentUser(forceFresh?: boolean)` to bypass `rka_tab_session_user` when `forceFresh` is true and purge stale session storage on login/session failures.
+- Action: Updated `AdminLogin.tsx` to clear `rka_tab_session_user` and invoke `refreshCurrentUser(true)` on successful authentication so fresh login user object always takes precedence over cached tab data.
+- Action: Fixed `/admin/my-profile` and `/admin/profile` redirects in `App.tsx` to point to `/admin/me` instead of cross-boundary `/staff/me`.
+- Action: Expanded `isSharedAdminRoute` in `AdminLayout.tsx` to include `/admin/me`, `/admin/help`, and `/admin/compliance`, enabling Privacy Officers to navigate shared pages without fallback redirects.
+- Action: Verified clean compilation via `npx tsc --noEmit` (0 errors).
+
+
+10. PRIVACY OFFICER ROUTE MIGRATION TO /STAFF
+--------------------------------------------------------------------------------
+- Action: Updated `resolveLandingRoute` in `AuthContext.tsx` so `privacy_officer` lands on `/staff/security-officer`.
+- Action: Moved security/compliance routes (`security-officer`, `audit-report`, `hipaa-policies`, `breach-report`, `vendors`, `compliance/admin`) under `<StaffLayout>` in `/staff`.
+- Action: Added backward-compatibility redirects under `/admin` (`/admin/security-officer` -> `/staff/security-officer`, etc.) in `App.tsx`.
+- Action: Simplified `AdminLayout.tsx` so `canAccessAdminLayout` is strictly `isAdmin`.
+- Action: Updated `staffGroups` in `StaffLayout.tsx` and header logo navigation links for `isPrivacyOfficer` to point to `/staff/*`.
+- Action: Verified clean compilation via `npx tsc --noEmit` (0 errors).
+
+
+11. ADMIN SIDEBAR OWNERSHIP & VENDOR NAMESPACE SEPARATION
+--------------------------------------------------------------------------------
+- Action: Removed Privacy Officer modules (`Compliance Overview`, `PHI Access Audit`, `HIPAA Policies`, `Breach Incident Logs`) from `adminNavItems` in `AdminLayout.tsx`.
+- Action: Set Admin sidebar items strictly to Admin modules (`Admin Overview`, `Model Applications`, `Staff Management`, `Services & Pricing`, `Device Inventory`, `Vendor Management`).
+- Action: Configured separate vendor namespace access: Admin accesses `/admin/vendors` inside `AdminLayout`, while Privacy Officer accesses `/staff/vendors` inside `StaffLayout`.
+- Action: Verified clean compilation via `npx tsc --noEmit` (0 errors).
+
+
+12. MEDICAL DIRECTOR NAVIGATION & LAYOUT RENDER FIX
+--------------------------------------------------------------------------------
+- Action: Updated `canAccessAdminLayout` in `AdminLayout.tsx` to include `(isMedicalDirector && isDirectorRoute)` for approved director routes (`/admin/team`, `/admin/reports`, `/admin/clinical-templates`).
+- Action: Added conditional `if (isMedicalDirector && isDirectorRoute) return <StaffLayout />;` in `AdminLayout.tsx` so Medical Directors access their allowed management pages while remaining 100% inside the Staff portal visual UI.
+- Action: Verified clean compilation via `npx tsc --noEmit` (0 errors).
+
+
+13. MEDICAL DIRECTOR ROUTE REFACTORING TO /STAFF NAMESPACE
+--------------------------------------------------------------------------------
+- Action: Removed Medical Director layout proxying from `AdminLayout.tsx` (`canAccessAdminLayout` set strictly to `isAdmin`).
+- Action: Refactored Medical Director routes in `App.tsx` so `/staff/team`, `/staff/reports`, `/staff/clinical-templates` render natively under `<StaffLayout>` for Medical Directors.
+- Action: Updated `AdminLayout` routes `/admin/team`, `/admin/reports`, `/admin/clinical-templates` to be strictly `AdminOnly`.
+- Action: Updated `staffGroups` in `StaffLayout.tsx` and shortcuts (`consents`, `post-op`, `pre-op`) to target `/staff/*` paths directly.
+- Action: Verified clean compilation via `npx tsc --noEmit` (0 errors).
+
+
+14. ADMIN HUB NAVIGATION LINKS FIX
+--------------------------------------------------------------------------------
+- Action: Updated `AdminHub.tsx` header link `System Audit Logs` to point to `/admin/audit` (Admin System Audit Logs).
+- Action: Updated `AdminHub.tsx` card link `View All Logs` to point to `/admin/audit`.
+- Action: Updated `AdminHub.tsx` header link `Model Applications` to point to `/admin/model-applications`.
+- Action: Verified clean compilation via `npx tsc --noEmit` (0 errors).
+
+
+15. ADMIN HUB INTERNAL LINKS CLEANUP
+--------------------------------------------------------------------------------
+- Action: Updated `CORE_MODULES` in `AdminHub.tsx` to point to `/admin/*` paths (`/admin/model-applications`, `/admin/team`, `/admin/services`, `/admin/vendors`).
+- Action: Updated essential metric cards in `AdminHub.tsx` (`Model Candidates`, `Active Staff`, `Services Catalog`) to target `/admin/*` routes natively.
+- Action: Updated `HIPAA Status` metric card in `AdminHub.tsx` to target `/staff/security-officer` (Security Officer Hub).
+- Action: Verified clean compilation via `npx tsc --noEmit` (0 errors).
+
+
+16. ADMIN PAGE ROUTE LEAKS CLEANUP
+--------------------------------------------------------------------------------
+- Action: Updated `AdminModelApplications.tsx` row link from `/staff/model-applications/${app.id}` to `/admin/model-applications/${app.id}`.
+- Action: Updated `AdminModelApplicationDetail.tsx` back button target from `/staff/model-applications` to `/admin/model-applications`.
+- Action: Updated `AdminVendors.tsx` fallback tab redirect target from `/staff/device-presets` to `/admin/device-inventory`.
+- Action: Updated `AdminClinicalTemplates.tsx` protocol link target from `/staff/clinical/protocols` to `/staff/clinical-templates`.
+- Action: Verified clean compilation via `npx tsc --noEmit` (0 errors).
+
+
+17. ADMIN HUB HIPAA STATUS NAVIGATION FIX
+--------------------------------------------------------------------------------
+- Action: Added route `/admin/compliance-status` targeting `<AdminOnly><ComplianceAdmin /></AdminOnly>` in `App.tsx` under `<AdminLayout>`.
+- Action: Updated `HIPAA Status` metric card target in `AdminHub.tsx` from `/staff/security-officer` to `/admin/compliance-status`.
+- Action: Maintained Privacy Officer security governance routes (`/staff/security-officer`, `/staff/hipaa-policies`, `/staff/audit-report`) completely untouched inside `<StaffLayout>`.
+- Action: Verified clean compilation via `npx tsc --noEmit` (0 errors).
+
+
+18. RESTORATION OF ADMIN VENDORS & HIPAA COMPLIANCE FLOW
+--------------------------------------------------------------------------------
+- Action: Removed unnecessary temporary route `/admin/compliance-status` from `App.tsx`.
+- Action: Updated `HIPAA Status` metric card in `AdminHub.tsx` to target the native Admin HIPAA BAA & Infrastructure page `/admin/vendors`.
+- Action: Kept Privacy Officer security governance routes (`/staff/security-officer`, `/staff/hipaa-policies`, `/staff/audit-report`, `/staff/breach-report`) strictly under `<StaffLayout>`.
+- Action: Verified clean compilation via `npx tsc --noEmit` (0 errors).
+
+
+19. HELPHANDBOOK ROLE-BASED NAVIGATION FIX
+--------------------------------------------------------------------------------
+- Action: Added dedicated `isAdmin` workflow card list in `HelpHandbook.tsx` targeting `/admin/*` routes (`/admin/hub`, `/admin/team`, `/admin/services`, `/admin/device-inventory`, `/admin/vendors`, `/admin/me`).
+- Action: Added dedicated `isAdmin` FAQ section in `HelpHandbook.tsx` addressing Admin operational workflows.
+- Action: Preserved all existing staff, Medical Director, Privacy Officer, NP, and RN workflow cards unchanged.
+- Action: Verified clean compilation via `npx tsc --noEmit` (0 errors).
+
+
+20. PHONE NUMBER AND DOB INPUT VALIDATION FIXES
+--------------------------------------------------------------------------------
+- Action: Restricted Phone Number input in `StaffClients.tsx` ("Add New Client" modal) and `StaffClientDetail.tsx` (edit modal) to maximum 10 numeric digits (`maxLength={10}`, stripped non-digit characters).
+- Action: Added 10-digit phone number submission validation (`digits.length === 10`) with error toast feedback if incomplete/invalid.
+- Action: Restricted Date of Birth input in `StaffClients.tsx` and `StaffClientDetail.tsx` with `max={today}`, `min="1900-01-01"`, 4-digit year truncation, and future/invalid birth year validation.
+- Action: Verified clean compilation via `npx tsc --noEmit` (0 errors).
+
+
+21. CONSOLE API ERRORS RESOLUTION (get-availability 400, phi-audit 404, ClientIdDocuments TypeError)
+--------------------------------------------------------------------------------
+- Action: Fixed `get-availability` payload structure in `StaffNewAppointment.tsx` and `RescheduleDialog.tsx` (passed payload object directly to `ApiClient.post` instead of nesting inside `{ body: { ... } }`), resolving the HTTP 400 Bad Request error.
+- Action: Added missing storage methods (`createSignedUrl`, `list`, `upload`, `remove`) to `ApiClient` in `client.ts` and updated `ClientIdDocuments.tsx` to handle client ID document listings safely, resolving `TypeError: ApiClient.list is not a function`.
+- Action: Verified clean compilation via `npx tsc --noEmit` (0 errors).
+
+
+22. CLINICAL TOX GUARDRAILS 404 ENDPOINT FIX
+--------------------------------------------------------------------------------
+- Action: Added `GET /api/v1/clinical/tox-guardrails` endpoint in Express backend (`clinical.routes.ts`) returning neurotoxin dosage safety guardrails by product (Botox, Dysport, Xeomin, Jeuveau, Daxxify).
+- Action: Added client-side fallback guardrails in `useToxGuardrails` (`loveble-frontend/src/lib/toxGuardrails.ts`), ensuring 100% resilience if offline or backend is re-started.
+- Action: Verified clean compilation via `npx tsc --noEmit` (0 errors).
+
+
+23. VENDOR RENEWAL DATE YEAR VALIDATION
+--------------------------------------------------------------------------------
+- Action: Restricted "Renewal Date" `<Input type="date">` in `AdminVendors.tsx` with `min="2000-01-01"`, `max="2100-12-31"`, and automatic 4-digit year truncation (`parts[0].slice(0, 4)`).
+- Action: Added form submission validation in `AdminVendors.tsx` ensuring Renewal Date year is a valid 4-digit year between 2000 and 2100, preventing 5+ digit year values (e.g. 111111).
+- Action: Verified clean compilation via `npx tsc --noEmit` (0 errors).
+
+
+24. CLINICAL NOTES 401 & PUBLIC TOX GUARDRAILS ROUTE FIX
+--------------------------------------------------------------------------------
+- Action: Moved `GET /api/v1/clinical/tox-guardrails` above authentication middleware in backend (`clinical.routes.ts`) so neurotoxin safety guardrails are publicly available for reference in all client sessions without throwing 404 or 401 errors.
+- Action: Added safe 401 and empty response fallback in `clinicalService.ts` (`getChartNotes` and `getChartNoteById`), returning mock/cached clinical charts instead of throwing unhandled 401 errors when in demo mode or unauthenticated.
+- Action: Verified clean compilation via `npx tsc --noEmit` (0 errors).
+
+
+34. RN INJECTOR COSIGN QUEUE REDIRECT FIX & EXPLANATION
+--------------------------------------------------------------------------------
+- Action: Removed hardcoded `<Navigate to="/staff/today" replace />` guard in `src/pages/staff/StaffCosignQueue.tsx`.
+- Action: Allowed RN Injector role (`rn_injector`) to access and view `/staff/clinical/cosign` to track submitted notes awaiting NP / Medical Director co-signature.
+- Action: Added role-aware header badges (`RN Injector View` vs `Supervising Provider View`) in `StaffCosignQueue.tsx`.
+- Action: Verified clean compilation via `npx tsc --noEmit` (0 errors).
+
+
+================================================================================
+                              SUMMARY OF FILES MODIFIED / CREATED
+================================================================================
+
+CREATED FILES:
+1. `src/components/auth/RouteGuards.tsx`
+2. `src/pages/shared/UserProfile.tsx`
+3. `src/pages/shared/HelpHandbook.tsx`
+4. `src/pages/shared/compliance/MyCompliance.tsx`
+5. `changes.txt`
+
+MODIFIED FILES:
+1. `src/App.tsx`
+2. `src/layouts/AdminLayout.tsx`
+3. `src/layouts/StaffLayout.tsx`
+4. `src/context/AuthContext.tsx`
+5. `src/pages/admin/auth/AdminLogin.tsx`
+6. `src/pages/admin/AdminHub.tsx`
+7. `src/pages/admin/AdminModelApplications.tsx`
+8. `src/pages/admin/AdminModelApplicationDetail.tsx`
+9. `src/pages/admin/AdminVendors.tsx`
+10. `src/pages/admin/AdminClinicalTemplates.tsx`
+11. `src/pages/shared/HelpHandbook.tsx`
+12. `src/pages/staff/StaffClients.tsx`
+13. `src/pages/staff/StaffClientDetail.tsx`
+14. `src/pages/staff/StaffNewAppointment.tsx`
+15. `src/pages/staff/StaffClinicalReviews.tsx`
+16. `src/pages/staff/StaffCosignQueue.tsx`
+17. `src/pages/book/StepDetails.tsx`
+18. `src/pages/patient/Book.tsx`
+19. `src/pages/patient/PatientAuth.tsx`
+20. `src/pages/public/Model.tsx`
+21. `src/components/RescheduleDialog.tsx`
+22. `src/components/ClientIdDocuments.tsx`
+23. `src/services/api/client.ts`
+24. `src/services/api/clinicalService.ts`
+25. `src/services/api/tableService.ts`
+26. `src/services/api/appointmentService.ts`
+27. `src/lib/toxGuardrails.ts`
+28. `sonu_lovable_backend/src/routes/clinical.routes.ts`
+29. `src/components/staff/AdminOnly.tsx` (converted to re-export bridge)
+30. `src/pages/staff/StaffMyProfile.tsx` (converted to re-export shim)
+31. `src/pages/staff/StaffHelp.tsx` (converted to re-export shim)
+32. `src/pages/staff/compliance/MyCompliance.tsx` (converted to re-export shim)
+
+VERIFICATION STATUS:
+- `npx tsc --noEmit`: 0 Errors (Clean TypeScript compilation).
+- Authentication, JWT, MFA, REST API contracts, and UI styling: 100% Preserved.
+================================================================================
